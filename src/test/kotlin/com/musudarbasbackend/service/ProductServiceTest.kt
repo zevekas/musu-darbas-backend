@@ -1,0 +1,217 @@
+package com.musudarbasbackend.service
+
+import com.musudarbasbackend.config.CurrentUser
+import com.musudarbasbackend.entity.Product
+import com.musudarbasbackend.entity.Room
+import com.musudarbasbackend.entity.RoomProduct
+import com.musudarbasbackend.entity.User
+import com.musudarbasbackend.exception.BadRequestException
+import com.musudarbasbackend.model.CreateProductRequest
+import com.musudarbasbackend.model.ProductStatus
+import com.musudarbasbackend.model.ProductType
+import com.musudarbasbackend.repository.ProductRepository
+import com.musudarbasbackend.repository.RoomProductRepository
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import java.math.BigDecimal
+
+class ProductServiceTest {
+    private val productRepository = mockk<ProductRepository>()
+    private val roomProductRepository = mockk<RoomProductRepository>()
+    private val currentUser = mockk<CurrentUser>()
+    private val service = ProductService(productRepository, roomProductRepository, currentUser)
+
+    private val room = mockk<Room>()
+    private val savedProduct = slot<Product>()
+    private val savedRoomProduct = slot<RoomProduct>()
+
+    private fun userWithRoom(room: Room?) = User("clerk_1", email = "a@mail.com", balance = BigDecimal.ZERO, room = room)
+
+    @BeforeEach
+    fun setUp() {
+        every { productRepository.save(capture(savedProduct)) } answers { savedProduct.captured }
+        every { roomProductRepository.save(capture(savedRoomProduct)) } answers { savedRoomProduct.captured }
+    }
+
+    @Test
+    fun `createProduct saves trimmed product and does not add it to room when addToRoom is false`() {
+        val request =
+            CreateProductRequest(
+                name = "  Kiausiniai  ",
+                type = ProductType.QUANTITY,
+                imageUrl = "/images/a.jpg",
+                addToRoom = false,
+            )
+
+        service.createProduct(request)
+
+        assertEquals("Kiausiniai", savedProduct.captured.name)
+        assertEquals(ProductType.QUANTITY, savedProduct.captured.type)
+        assertEquals("/images/a.jpg", savedProduct.captured.imageUrl)
+        verify(exactly = 1) { productRepository.save(any()) }
+        verify(exactly = 0) { roomProductRepository.save(any()) }
+    }
+
+    @Test
+    fun `createProduct adds QUANTITY product to room with amount and price`() {
+        every { currentUser.user } returns userWithRoom(room)
+        val request =
+            CreateProductRequest(
+                name = "Kiausiniai",
+                type = ProductType.QUANTITY,
+                amount = 10,
+                price = BigDecimal("2.50"),
+                addToRoom = true,
+            )
+
+        service.createProduct(request)
+
+        assertSame(savedProduct.captured, savedRoomProduct.captured.product)
+        assertSame(room, savedRoomProduct.captured.room)
+        assertEquals(10, savedRoomProduct.captured.amount)
+        assertNull(savedRoomProduct.captured.status)
+        assertEquals(BigDecimal("2.50"), savedRoomProduct.captured.price)
+    }
+
+    @Test
+    fun `createProduct adds STATUS product to room with status and no amount`() {
+        every { currentUser.user } returns userWithRoom(room)
+        val request =
+            CreateProductRequest(
+                name = "Indu ploviklis",
+                type = ProductType.STATUS,
+                status = ProductStatus.FULL,
+                price = BigDecimal("3.00"),
+                addToRoom = true,
+            )
+
+        service.createProduct(request)
+
+        assertEquals(ProductStatus.FULL, savedRoomProduct.captured.status)
+        assertNull(savedRoomProduct.captured.amount)
+    }
+
+    @Test
+    fun `createProduct throws BadRequestException when name is blank`() {
+        val request = CreateProductRequest(name = "   ", type = ProductType.QUANTITY)
+
+        val ex = assertThrows<BadRequestException> { service.createProduct(request) }
+
+        assertEquals("Product name must not be blank", ex.message)
+        verify(exactly = 0) { productRepository.save(any()) }
+        verify(exactly = 0) { roomProductRepository.save(any()) }
+    }
+
+    @Test
+    fun `createProduct throws BadRequestException when user has no room`() {
+        every { currentUser.user } returns userWithRoom(null)
+        val request =
+            CreateProductRequest(
+                name = "Kiausiniai",
+                type = ProductType.QUANTITY,
+                amount = 10,
+                price = BigDecimal("2.50"),
+                addToRoom = true,
+            )
+
+        val ex = assertThrows<BadRequestException> { service.createProduct(request) }
+
+        assertEquals("User has not joined a room yet", ex.message)
+        verify(exactly = 0) { roomProductRepository.save(any()) }
+    }
+
+    @Test
+    fun `createProduct throws BadRequestException when price is missing`() {
+        every { currentUser.user } returns userWithRoom(room)
+        val request =
+            CreateProductRequest(
+                name = "Kiausiniai",
+                type = ProductType.QUANTITY,
+                amount = 10,
+                addToRoom = true,
+            )
+
+        val ex = assertThrows<BadRequestException> { service.createProduct(request) }
+
+        assertEquals("Price is required when adding to room", ex.message)
+        verify(exactly = 0) { roomProductRepository.save(any()) }
+    }
+
+    @Test
+    fun `createProduct throws BadRequestException when price is negative`() {
+        every { currentUser.user } returns userWithRoom(room)
+        val request =
+            CreateProductRequest(
+                name = "Kiausiniai",
+                type = ProductType.QUANTITY,
+                amount = 10,
+                price = BigDecimal("-1"),
+                addToRoom = true,
+            )
+
+        val ex = assertThrows<BadRequestException> { service.createProduct(request) }
+
+        assertEquals("Price must not be negative", ex.message)
+        verify(exactly = 0) { roomProductRepository.save(any()) }
+    }
+
+    @Test
+    fun `createProduct throws BadRequestException when QUANTITY product has no amount`() {
+        every { currentUser.user } returns userWithRoom(room)
+        val request =
+            CreateProductRequest(
+                name = "Kiausiniai",
+                type = ProductType.QUANTITY,
+                price = BigDecimal("2.50"),
+                addToRoom = true,
+            )
+
+        val ex = assertThrows<BadRequestException> { service.createProduct(request) }
+
+        assertEquals("Amount is required for QUANTITY products", ex.message)
+        verify(exactly = 0) { roomProductRepository.save(any()) }
+    }
+
+    @Test
+    fun `createProduct throws BadRequestException when amount is negative`() {
+        every { currentUser.user } returns userWithRoom(room)
+        val request =
+            CreateProductRequest(
+                name = "Kiausiniai",
+                type = ProductType.QUANTITY,
+                amount = -1,
+                price = BigDecimal("2.50"),
+                addToRoom = true,
+            )
+
+        val ex = assertThrows<BadRequestException> { service.createProduct(request) }
+
+        assertEquals("Amount must not be negative", ex.message)
+        verify(exactly = 0) { roomProductRepository.save(any()) }
+    }
+
+    @Test
+    fun `createProduct throws BadRequestException when STATUS product has no status`() {
+        every { currentUser.user } returns userWithRoom(room)
+        val request =
+            CreateProductRequest(
+                name = "Indu ploviklis",
+                type = ProductType.STATUS,
+                price = BigDecimal("3.00"),
+                addToRoom = true,
+            )
+
+        val ex = assertThrows<BadRequestException> { service.createProduct(request) }
+
+        assertEquals("Status is required for STATUS products", ex.message)
+        verify(exactly = 0) { roomProductRepository.save(any()) }
+    }
+}

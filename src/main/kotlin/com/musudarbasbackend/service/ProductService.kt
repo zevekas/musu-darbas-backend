@@ -24,16 +24,19 @@ class ProductService(
         val name = request.name.trim()
         if (name.isEmpty()) throw BadRequestException("Product name must not be blank")
 
-        val product = productRepository.save(
-            Product(name = name, type = request.type, imageUrl = request.imageUrl),
-        )
+        val product =
+            productRepository.save(
+                Product(name = name, type = request.type, imageUrl = request.imageUrl),
+            )
 
         if (request.addToRoom) {
-            val room = currentUser.user.room
-                ?: throw BadRequestException("User has not joined a room yet")
+            val room =
+                currentUser.user.room
+                    ?: throw BadRequestException("User has not joined a room yet")
 
-            val price = request.price
-                ?: throw BadRequestException("Price is required when adding to room")
+            val price =
+                request.price
+                    ?: throw BadRequestException("Price is required when adding to room")
             if (price < BigDecimal.ZERO) throw BadRequestException("Price must not be negative")
 
             var status: ProductStatus? = null
@@ -41,8 +44,9 @@ class ProductService(
 
             when (request.type) {
                 ProductType.QUANTITY -> {
-                    val requestedAmount = request.amount
-                        ?: throw BadRequestException("Amount is required for QUANTITY products")
+                    val requestedAmount =
+                        request.amount
+                            ?: throw BadRequestException("Amount is required for QUANTITY products")
                     if (requestedAmount < 0) throw BadRequestException("Amount must not be negative")
                     amount = requestedAmount
                 }
