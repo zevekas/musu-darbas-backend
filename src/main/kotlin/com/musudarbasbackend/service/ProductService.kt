@@ -37,7 +37,6 @@ class ProductService(
             val price =
                 request.price
                     ?: throw BadRequestException("Price is required when adding to room")
-            println("test")
             if (price < BigDecimal.ZERO) throw BadRequestException("Price must not be negative")
 
             var status: ProductStatus? = null
