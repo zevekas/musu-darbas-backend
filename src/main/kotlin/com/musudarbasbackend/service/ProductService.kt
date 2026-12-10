@@ -4,11 +4,14 @@ import com.musudarbasbackend.config.CurrentUser
 import com.musudarbasbackend.entity.Product
 import com.musudarbasbackend.entity.RoomProduct
 import com.musudarbasbackend.exception.BadRequestException
+import com.musudarbasbackend.exception.NotFoundException
+import com.musudarbasbackend.model.AddProductToRoomRequest
 import com.musudarbasbackend.model.CreateProductRequest
 import com.musudarbasbackend.model.ProductStatus
 import com.musudarbasbackend.model.ProductType
 import com.musudarbasbackend.repository.ProductRepository
 import com.musudarbasbackend.repository.RoomProductRepository
+import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -66,5 +69,25 @@ class ProductService(
                 ),
             )
         }
+    }
+
+    @Transactional
+    fun addProductToRoom(request: AddProductToRoomRequest) {
+        val room =
+            currentUser.user.room
+                ?: throw BadRequestException("User has not joined a room yet")
+        val template =
+            productRepository.findByIdOrNull(request.templateId)
+                ?: throw NotFoundException("Template ${request.templateId} not found")
+
+        roomProductRepository.save(
+            RoomProduct(
+                product = template,
+                room = room,
+                status = request.status,
+                amount = request.amount,
+                price = request.price,
+            ),
+        )
     }
 }

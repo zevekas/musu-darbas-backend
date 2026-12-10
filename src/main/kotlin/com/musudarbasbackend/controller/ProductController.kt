@@ -1,5 +1,6 @@
 package com.musudarbasbackend.controller
 
+import com.musudarbasbackend.model.AddProductToRoomRequest
 import com.musudarbasbackend.model.CreateProductRequest
 import com.musudarbasbackend.service.ProductService
 import org.springframework.http.HttpStatus
@@ -20,5 +21,13 @@ class ProductController(
         @RequestBody request: CreateProductRequest,
     ) {
         service.createProduct(request)
+    }
+
+    @PostMapping("/add-to-room")
+    @ResponseStatus(HttpStatus.CREATED)
+    fun addProductToRoom(
+        @RequestBody request: AddProductToRoomRequest,
+    ) {
+        service.addProductToRoom(request)
     }
 }
