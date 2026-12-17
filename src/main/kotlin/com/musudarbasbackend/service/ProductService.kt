@@ -9,15 +9,19 @@ import com.musudarbasbackend.model.ProductStatus
 import com.musudarbasbackend.model.ProductType
 import com.musudarbasbackend.repository.ProductRepository
 import com.musudarbasbackend.repository.RoomProductRepository
+import com.musudarbasbackend.repository.UserRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.math.RoundingMode
+import java.util.UUID
 
 @Service
 class ProductService(
     private val productRepository: ProductRepository,
     private val roomProductRepository: RoomProductRepository,
     private val currentUser: CurrentUser,
+    private val userRepository: UserRepository,
 ) {
     @Transactional
     fun createProduct(request: CreateProductRequest) {
@@ -65,6 +69,29 @@ class ProductService(
                     price = price,
                 ),
             )
+
+            splitPrice(price, room.id!!)
         }
+    }
+
+    private fun splitPrice(
+        price: BigDecimal,
+        roomId: UUID,
+    ) {
+        val buyer = currentUser.user
+        val roommates = userRepository.findAllByRoomId(roomId)
+        if (roommates.size < 2) return
+
+        val share = price.divide(BigDecimal(roommates.size), 2, RoundingMode.HALF_UP)
+
+        for (user in roommates) {
+            if (user.id == buyer.id) {
+                user.balance = user.balance + share * BigDecimal(roommates.size - 1)
+            } else {
+                user.balance = user.balance - share
+            }
+        }
+
+        userRepository.saveAll(roommates)
     }
 }
