@@ -1,11 +1,14 @@
 package com.musudarbasbackend.controller
 
+import com.musudarbasbackend.model.AddBalanceRequest
+import com.musudarbasbackend.model.BalanceResponse
 import com.musudarbasbackend.model.UserDataRequest
 import com.musudarbasbackend.model.UserResponse
 import com.musudarbasbackend.service.UserService
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
@@ -26,4 +29,12 @@ class UserController(
     ) {
         service.saveUserData(userData)
     }
+
+    @GetMapping("/balance")
+    fun getBalance(): BalanceResponse = service.getBalance()
+
+    @PostMapping("/balance")
+    fun addBalance(
+        @RequestBody request: AddBalanceRequest,
+    ): BalanceResponse = service.addBalance(request)
 }
