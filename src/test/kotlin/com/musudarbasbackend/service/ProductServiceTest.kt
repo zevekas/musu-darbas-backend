@@ -34,7 +34,9 @@ class ProductServiceTest {
     private val roomProductRepository = mockk<RoomProductRepository>()
     private val currentUser = mockk<CurrentUser>()
     private val userRepository = mockk<UserRepository>()
-    private val service = ProductService(productRepository, roomProductRepository, currentUser, userRepository)
+    private val roomActivityService = mockk<RoomActivityService>(relaxed = true)
+    private val service =
+        ProductService(productRepository, roomProductRepository, currentUser, userRepository, roomActivityService)
 
     private val roomId = UUID.randomUUID()
     private val room = mockk<Room>()
