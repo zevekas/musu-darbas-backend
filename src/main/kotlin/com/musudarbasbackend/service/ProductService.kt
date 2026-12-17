@@ -9,7 +9,11 @@ import com.musudarbasbackend.model.AddProductToRoomRequest
 import com.musudarbasbackend.model.CreateProductRequest
 import com.musudarbasbackend.model.ProductStatus
 import com.musudarbasbackend.model.ProductType
+import com.musudarbasbackend.model.RoomProductResponse
+import com.musudarbasbackend.model.UpdateRoomAmountRequest
 import com.musudarbasbackend.model.UpdateRoomProductRequest
+import com.musudarbasbackend.model.UpdateRoomStatusRequest
+import com.musudarbasbackend.model.toResponse
 import com.musudarbasbackend.repository.ProductRepository
 import com.musudarbasbackend.repository.RoomProductRepository
 import com.musudarbasbackend.repository.UserRepository
@@ -26,6 +30,7 @@ class ProductService(
     private val roomProductRepository: RoomProductRepository,
     private val currentUser: CurrentUser,
     private val userRepository: UserRepository,
+    private val roomActivityService: RoomActivityService,
 ) {
     @Transactional
     fun createProduct(request: CreateProductRequest) {
@@ -58,6 +63,7 @@ class ProductService(
                     if (requestedAmount < 0) throw BadRequestException("Amount must not be negative")
                     amount = requestedAmount
                 }
+
                 ProductType.STATUS -> {
                     status = request.status
                         ?: throw BadRequestException("Status is required for STATUS products")
@@ -75,6 +81,7 @@ class ProductService(
             )
 
             splitPrice(price, room.id!!)
+            roomActivityService.recordPurchase(room, product.name, price)
         }
     }
 
@@ -119,6 +126,7 @@ class ProductService(
         )
 
         splitPrice(request.price, room.id!!)
+        roomActivityService.recordPurchase(room, template.name, request.price)
     }
 
     @Transactional
@@ -139,15 +147,76 @@ class ProductService(
                 throw BadRequestException("Amount can only be updated for QUANTITY products")
             }
             if (request.amount < 0) throw BadRequestException("Amount must not be negative")
+
+            val previous = roomProduct.amount
             roomProduct.amount = request.amount
+            roomActivityService.recordAmountChange(roomProduct, previous, request.amount)
         }
         if (request.status != null) {
             if (roomProduct.product.type != ProductType.STATUS) {
                 throw BadRequestException("Status can only be updated for STATUS products")
             }
+
+            val previous = roomProduct.status
             roomProduct.status = request.status
+            roomActivityService.recordStatusChange(roomProduct, previous, request.status)
         }
 
         roomProductRepository.save(roomProduct)
+    }
+
+    @Transactional(readOnly = true)
+    fun getRoomProducts(): List<RoomProductResponse> {
+        val room =
+            currentUser.user.room
+                ?: throw BadRequestException("User has not joined a room yet")
+
+        return roomProductRepository.findAllByRoomId(room.id!!).map { it.toResponse() }
+    }
+
+    @Transactional
+    fun updateRoomAmount(
+        roomProductId: UUID,
+        request: UpdateRoomAmountRequest,
+    ): RoomProductResponse {
+        val roomProduct = findOwnedRoomProduct(roomProductId)
+
+        if (roomProduct.product.type != ProductType.QUANTITY) {
+            throw BadRequestException("Amount can only be updated for QUANTITY products")
+        }
+        if (request.amount < 0) throw BadRequestException("Amount must not be negative")
+
+        val previous = roomProduct.amount
+        roomProduct.amount = request.amount
+        roomActivityService.recordAmountChange(roomProduct, previous, request.amount)
+        return roomProductRepository.saveAndFlush(roomProduct).toResponse()
+    }
+
+    @Transactional
+    fun updateRoomStatus(
+        roomProductId: UUID,
+        request: UpdateRoomStatusRequest,
+    ): RoomProductResponse {
+        val roomProduct = findOwnedRoomProduct(roomProductId)
+
+        if (roomProduct.product.type != ProductType.STATUS) {
+            throw BadRequestException("Status can only be updated for STATUS products")
+        }
+
+        val previous = roomProduct.status
+        roomProduct.status = request.status
+        roomActivityService.recordStatusChange(roomProduct, previous, request.status)
+        return roomProductRepository.saveAndFlush(roomProduct).toResponse()
+    }
+
+    private fun findOwnedRoomProduct(roomProductId: UUID): RoomProduct {
+        val roomProduct =
+            roomProductRepository.findByIdOrNull(roomProductId)
+                ?: throw NotFoundException("Room product $roomProductId not found")
+
+        if (roomProduct.room.id != currentUser.user.room?.id) {
+            throw NotFoundException("Room product $roomProductId not found")
+        }
+        return roomProduct
     }
 }

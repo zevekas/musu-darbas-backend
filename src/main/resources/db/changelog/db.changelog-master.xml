@@ -144,4 +144,105 @@
         </addColumn>
     </changeSet>
 
+    <changeSet id="9" author="vytas">
+        <createTable tableName="room_activity">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="room_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kind" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="product_name" type="VARCHAR(255)"/>
+            <column name="from_amount" type="INT"/>
+            <column name="to_amount" type="INT"/>
+            <column name="from_status" type="VARCHAR(50)"/>
+            <column name="to_status" type="VARCHAR(50)"/>
+            <column name="description" type="VARCHAR(255)"/>
+            <column name="total" type="NUMERIC(19,2)"/>
+            <column name="per_person" type="NUMERIC(19,2)"/>
+            <column name="created_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addForeignKeyConstraint baseTableName="room_activity" baseColumnNames="room_id"
+                                 constraintName="fk_room_activity_room"
+                                 referencedTableName="room" referencedColumnNames="id"
+                                 onDelete="CASCADE"/>
+        <addForeignKeyConstraint baseTableName="room_activity" baseColumnNames="user_id"
+                                 constraintName="fk_room_activity_user"
+                                 referencedTableName="user" referencedColumnNames="id"/>
+
+        <createIndex tableName="room_activity" indexName="idx_room_activity_room_created">
+            <column name="room_id"/>
+            <column name="created_at" descending="true"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="10" author="vytas">
+        <createTable tableName="purchase">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="room_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="paid_by_user_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="purchase_date" type="DATE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="note" type="VARCHAR(500)"/>
+            <column name="total" type="NUMERIC(19,2)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <createTable tableName="purchase_item">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="purchase_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="product_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="quantity" type="INT"/>
+            <column name="line_total" type="NUMERIC(19,2)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addForeignKeyConstraint baseTableName="purchase" baseColumnNames="room_id"
+                                 constraintName="fk_purchase_room"
+                                 referencedTableName="room" referencedColumnNames="id"
+                                 onDelete="CASCADE"/>
+        <addForeignKeyConstraint baseTableName="purchase" baseColumnNames="paid_by_user_id"
+                                 constraintName="fk_purchase_paid_by"
+                                 referencedTableName="user" referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="purchase_item" baseColumnNames="purchase_id"
+                                 constraintName="fk_purchase_item_purchase"
+                                 referencedTableName="purchase" referencedColumnNames="id"
+                                 onDelete="CASCADE"/>
+        <addForeignKeyConstraint baseTableName="purchase_item" baseColumnNames="product_id"
+                                 constraintName="fk_purchase_item_product"
+                                 referencedTableName="product" referencedColumnNames="id"/>
+
+        <createIndex tableName="purchase" indexName="idx_purchase_room_date">
+            <column name="room_id"/>
+            <column name="purchase_date"/>
+        </createIndex>
+    </changeSet>
+
 </databaseChangeLog>
