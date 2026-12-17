@@ -1,5 +1,6 @@
 package com.musudarbasbackend.controller
 
+import com.musudarbasbackend.model.BalanceResponse
 import com.musudarbasbackend.model.UserDataRequest
 import com.musudarbasbackend.model.UserResponse
 import com.musudarbasbackend.service.UserService
@@ -21,6 +22,8 @@ import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
+import org.springframework.test.web.servlet.post
+import java.math.BigDecimal
 import java.util.UUID
 
 @WebMvcTest(UserController::class)
@@ -90,6 +93,47 @@ class UserControllerTest {
             }.andExpect { status { isNoContent() } }
 
         verify(exactly = 1) { service.saveUserData(request) }
+    }
+
+    @Test
+    fun `returns balance for the current user`() {
+        // given
+        every { service.getBalance() } returns BalanceResponse(balance = BigDecimal("12.50"))
+
+        // when & then
+        mockMvc
+            .get("/api/app/user/balance")
+            .andExpect {
+                status { isOk() }
+                jsonPath("$.balance") { value(12.5) }
+            }
+
+        verify(exactly = 1) { service.getBalance() }
+    }
+
+    @Test
+    fun `adds balance for the current user`() {
+        // given
+        every { service.addBalance(any()) } returns BalanceResponse(balance = BigDecimal("15.50"))
+
+        // when & then
+        mockMvc
+            .post("/api/app/user/balance") {
+                contentType = MediaType.APPLICATION_JSON
+                content =
+                    """
+                    {
+                        "amount": 5.50
+                    }
+                    """.trimIndent()
+            }.andExpect {
+                status { isOk() }
+                jsonPath("$.balance") { value(15.5) }
+            }
+
+        verify(exactly = 1) {
+            service.addBalance(match { it.amount.compareTo(BigDecimal("5.50")) == 0 })
+        }
     }
 
     @TestConfiguration

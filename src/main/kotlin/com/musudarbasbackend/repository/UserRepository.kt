@@ -8,4 +8,6 @@ interface UserRepository : JpaRepository<User, UUID> {
     fun findByClerkId(clerkId: String): User?
 
     fun countByRoomId(roomId: UUID): Long
+
+    fun findAllByRoomId(roomId: UUID): List<User>
 }

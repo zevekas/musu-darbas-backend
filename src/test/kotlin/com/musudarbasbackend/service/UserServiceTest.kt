@@ -4,6 +4,8 @@ import com.musudarbasbackend.config.CurrentUser
 import com.musudarbasbackend.entity.Dorm
 import com.musudarbasbackend.entity.Room
 import com.musudarbasbackend.entity.User
+import com.musudarbasbackend.exception.BadRequestException
+import com.musudarbasbackend.model.AddBalanceRequest
 import com.musudarbasbackend.model.UserDataRequest
 import com.musudarbasbackend.repository.DormRepository
 import com.musudarbasbackend.repository.UserRepository
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import java.math.BigDecimal
 import java.util.UUID
 
@@ -133,5 +136,41 @@ class UserServiceTest {
         service.saveUserData(UserDataRequest(username = "vytas", dorm = dormId, room = "a101"))
 
         verify(exactly = 0) { roomService.deleteRoomIfEmpty(any()) }
+    }
+
+    @Test
+    fun `getBalance returns current user balance`() {
+        val user = newUser().apply { balance = BigDecimal("12.50") }
+        every { currentUser.user } returns user
+
+        val result = service.getBalance()
+
+        assertEquals(0, BigDecimal("12.50").compareTo(result.balance))
+    }
+
+    @Test
+    fun `addBalance adds amount to current user balance and saves`() {
+        val user = newUser().apply { balance = BigDecimal("10.00") }
+        every { currentUser.user } returns user
+        every { userRepository.save(user) } returns user
+
+        val result = service.addBalance(AddBalanceRequest(amount = BigDecimal("5.50")))
+
+        assertEquals(0, BigDecimal("15.50").compareTo(user.balance))
+        assertEquals(0, BigDecimal("15.50").compareTo(result.balance))
+        verify(exactly = 1) { userRepository.save(user) }
+    }
+
+    @Test
+    fun `addBalance throws when amount is zero or negative`() {
+        every { currentUser.user } returns newUser()
+
+        assertThrows<BadRequestException> {
+            service.addBalance(AddBalanceRequest(amount = BigDecimal.ZERO))
+        }
+        assertThrows<BadRequestException> {
+            service.addBalance(AddBalanceRequest(amount = BigDecimal("-1")))
+        }
+        verify(exactly = 0) { userRepository.save(any()) }
     }
 }
