@@ -6,6 +6,8 @@ import com.musudarbasbackend.entity.Room
 import com.musudarbasbackend.entity.RoomProduct
 import com.musudarbasbackend.entity.User
 import com.musudarbasbackend.exception.BadRequestException
+import com.musudarbasbackend.exception.NotFoundException
+import com.musudarbasbackend.model.AddProductToRoomRequest
 import com.musudarbasbackend.model.CreateProductRequest
 import com.musudarbasbackend.model.ProductStatus
 import com.musudarbasbackend.model.ProductType
@@ -22,6 +24,7 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.springframework.data.repository.findByIdOrNull
 import java.math.BigDecimal
 import java.util.UUID
 
@@ -274,5 +277,45 @@ class ProductServiceTest {
 
         assertEquals(0, BigDecimal.ZERO.compareTo(buyer.balance))
         verify(exactly = 0) { userRepository.saveAll(any<List<User>>()) }
+    }
+
+    @Test
+    fun `addProductToRoom adds the template to the user's room with amount and price`() {
+        val templateId = UUID.randomUUID()
+        val template = Product(id = templateId, name = "Soap", type = ProductType.QUANTITY)
+        every { currentUser.user } returns userWithRoom(room)
+        every { productRepository.findByIdOrNull(templateId) } returns template
+
+        service.addProductToRoom(
+            AddProductToRoomRequest(templateId = templateId, price = BigDecimal("2.50"), amount = 4),
+        )
+
+        assertSame(template, savedRoomProduct.captured.product)
+        assertSame(room, savedRoomProduct.captured.room)
+        assertEquals(4, savedRoomProduct.captured.amount)
+        assertNull(savedRoomProduct.captured.status)
+        assertEquals(BigDecimal("2.50"), savedRoomProduct.captured.price)
+    }
+
+    @Test
+    fun `addProductToRoom throws BadRequestException when user has no room`() {
+        every { currentUser.user } returns userWithRoom(null)
+
+        assertThrows<BadRequestException> {
+            service.addProductToRoom(AddProductToRoomRequest(UUID.randomUUID(), BigDecimal.ONE))
+        }
+        verify(exactly = 0) { roomProductRepository.save(any()) }
+    }
+
+    @Test
+    fun `addProductToRoom throws NotFoundException when template does not exist`() {
+        val templateId = UUID.randomUUID()
+        every { currentUser.user } returns userWithRoom(room)
+        every { productRepository.findByIdOrNull(templateId) } returns null
+
+        assertThrows<NotFoundException> {
+            service.addProductToRoom(AddProductToRoomRequest(templateId, BigDecimal.ONE))
+        }
+        verify(exactly = 0) { roomProductRepository.save(any()) }
     }
 }
