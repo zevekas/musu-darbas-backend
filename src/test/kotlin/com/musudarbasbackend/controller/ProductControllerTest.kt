@@ -1,8 +1,10 @@
 package com.musudarbasbackend.controller
 
 import com.musudarbasbackend.exception.BadRequestException
+import com.musudarbasbackend.exception.NotFoundException
 import com.musudarbasbackend.model.CreateProductRequest
 import com.musudarbasbackend.model.ProductType
+import com.musudarbasbackend.model.UpdateRoomProductRequest
 import com.musudarbasbackend.service.ProductService
 import io.mockk.clearMocks
 import io.mockk.every
@@ -20,8 +22,10 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import java.math.BigDecimal
+import java.util.UUID
 
 @WebMvcTest(ProductController::class)
 @AutoConfigureMockMvc(addFilters = false)
@@ -97,6 +101,31 @@ class ProductControllerTest {
             }.andExpect { status { isBadRequest() } }
 
         verify(exactly = 0) { service.createProduct(any()) }
+    }
+
+    @Test
+    fun `updates room product and returns 204`() {
+        val id = UUID.randomUUID()
+        every { service.updateRoomProduct(id, UpdateRoomProductRequest(amount = 2)) } just runs
+
+        mockMvc
+            .patch("/api/app/product/room/$id") {
+                contentType = MediaType.APPLICATION_JSON
+                content = """{ "amount": 2 }"""
+            }.andExpect { status { isNoContent() } }
+
+        verify(exactly = 1) { service.updateRoomProduct(id, UpdateRoomProductRequest(amount = 2)) }
+    }
+
+    @Test
+    fun `returns 404 when room product is not found`() {
+        every { service.updateRoomProduct(any(), any()) } throws NotFoundException("Room product not found")
+
+        mockMvc
+            .patch("/api/app/product/room/${UUID.randomUUID()}") {
+                contentType = MediaType.APPLICATION_JSON
+                content = """{ "amount": 2 }"""
+            }.andExpect { status { isNotFound() } }
     }
 
     @TestConfiguration

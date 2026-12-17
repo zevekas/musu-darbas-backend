@@ -11,6 +11,7 @@ import com.musudarbasbackend.model.AddProductToRoomRequest
 import com.musudarbasbackend.model.CreateProductRequest
 import com.musudarbasbackend.model.ProductStatus
 import com.musudarbasbackend.model.ProductType
+import com.musudarbasbackend.model.UpdateRoomProductRequest
 import com.musudarbasbackend.repository.ProductRepository
 import com.musudarbasbackend.repository.RoomProductRepository
 import com.musudarbasbackend.repository.UserRepository
@@ -41,6 +42,21 @@ class ProductServiceTest {
     private val savedRoomProduct = slot<RoomProduct>()
 
     private fun userWithRoom(room: Room?) = User("clerk_1", email = "a@mail.com", balance = BigDecimal.ZERO, room = room)
+
+    private fun roomProductIn(
+        inRoom: Room,
+        amount: Int? = null,
+        status: ProductStatus? = null,
+        type: ProductType = ProductType.QUANTITY,
+    ): RoomProduct =
+        RoomProduct(
+            id = UUID.randomUUID(),
+            product = Product(name = "Eggs", type = type),
+            room = inRoom,
+            amount = amount,
+            status = status,
+            price = BigDecimal("2.50"),
+        )
 
     private fun roommate() = User("clerk", email = "a@mail.com", balance = BigDecimal.ZERO, room = room, id = UUID.randomUUID())
 
@@ -315,6 +331,95 @@ class ProductServiceTest {
 
         assertThrows<NotFoundException> {
             service.addProductToRoom(AddProductToRoomRequest(templateId, BigDecimal.ONE))
+        }
+        verify(exactly = 0) { roomProductRepository.save(any()) }
+    }
+
+    @Test
+    fun `updateRoomProduct changes the amount of a product in the user's room`() {
+        val roomProduct = roomProductIn(room, amount = 3)
+        every { room.id } returns UUID.randomUUID()
+        every { currentUser.user } returns userWithRoom(room)
+        every { roomProductRepository.findByIdOrNull(roomProduct.id!!) } returns roomProduct
+
+        service.updateRoomProduct(roomProduct.id!!, UpdateRoomProductRequest(amount = 2))
+
+        assertEquals(2, savedRoomProduct.captured.amount)
+    }
+
+    @Test
+    fun `updateRoomProduct changes the status of a product in the user's room`() {
+        val roomProduct = roomProductIn(room, status = ProductStatus.FULL, type = ProductType.STATUS)
+        every { room.id } returns UUID.randomUUID()
+        every { currentUser.user } returns userWithRoom(room)
+        every { roomProductRepository.findByIdOrNull(roomProduct.id!!) } returns roomProduct
+
+        service.updateRoomProduct(roomProduct.id!!, UpdateRoomProductRequest(status = ProductStatus.HALF))
+
+        assertEquals(ProductStatus.HALF, savedRoomProduct.captured.status)
+    }
+
+    @Test
+    fun `updateRoomProduct throws NotFoundException when room product does not exist`() {
+        val roomProductId = UUID.randomUUID()
+        every { roomProductRepository.findByIdOrNull(roomProductId) } returns null
+
+        assertThrows<NotFoundException> {
+            service.updateRoomProduct(roomProductId, UpdateRoomProductRequest(amount = 2))
+        }
+        verify(exactly = 0) { roomProductRepository.save(any()) }
+    }
+
+    @Test
+    fun `updateRoomProduct throws NotFoundException when product belongs to another room`() {
+        val otherRoom = mockk<Room>()
+        val roomProduct = roomProductIn(otherRoom, amount = 3)
+        every { room.id } returns UUID.randomUUID()
+        every { otherRoom.id } returns UUID.randomUUID()
+        every { currentUser.user } returns userWithRoom(room)
+        every { roomProductRepository.findByIdOrNull(roomProduct.id!!) } returns roomProduct
+
+        assertThrows<NotFoundException> {
+            service.updateRoomProduct(roomProduct.id!!, UpdateRoomProductRequest(amount = 2))
+        }
+        verify(exactly = 0) { roomProductRepository.save(any()) }
+    }
+
+    @Test
+    fun `updateRoomProduct throws BadRequestException when amount is negative`() {
+        val roomProduct = roomProductIn(room, amount = 3)
+        every { room.id } returns UUID.randomUUID()
+        every { currentUser.user } returns userWithRoom(room)
+        every { roomProductRepository.findByIdOrNull(roomProduct.id!!) } returns roomProduct
+
+        assertThrows<BadRequestException> {
+            service.updateRoomProduct(roomProduct.id!!, UpdateRoomProductRequest(amount = -1))
+        }
+        verify(exactly = 0) { roomProductRepository.save(any()) }
+    }
+
+    @Test
+    fun `updateRoomProduct throws BadRequestException when amount is sent for a STATUS product`() {
+        val roomProduct = roomProductIn(room, status = ProductStatus.FULL, type = ProductType.STATUS)
+        every { room.id } returns UUID.randomUUID()
+        every { currentUser.user } returns userWithRoom(room)
+        every { roomProductRepository.findByIdOrNull(roomProduct.id!!) } returns roomProduct
+
+        assertThrows<BadRequestException> {
+            service.updateRoomProduct(roomProduct.id!!, UpdateRoomProductRequest(amount = 2))
+        }
+        verify(exactly = 0) { roomProductRepository.save(any()) }
+    }
+
+    @Test
+    fun `updateRoomProduct throws BadRequestException when status is sent for a QUANTITY product`() {
+        val roomProduct = roomProductIn(room, amount = 3)
+        every { room.id } returns UUID.randomUUID()
+        every { currentUser.user } returns userWithRoom(room)
+        every { roomProductRepository.findByIdOrNull(roomProduct.id!!) } returns roomProduct
+
+        assertThrows<BadRequestException> {
+            service.updateRoomProduct(roomProduct.id!!, UpdateRoomProductRequest(status = ProductStatus.HALF))
         }
         verify(exactly = 0) { roomProductRepository.save(any()) }
     }

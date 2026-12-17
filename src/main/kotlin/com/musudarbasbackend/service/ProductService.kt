@@ -9,6 +9,7 @@ import com.musudarbasbackend.model.AddProductToRoomRequest
 import com.musudarbasbackend.model.CreateProductRequest
 import com.musudarbasbackend.model.ProductStatus
 import com.musudarbasbackend.model.ProductType
+import com.musudarbasbackend.model.UpdateRoomProductRequest
 import com.musudarbasbackend.repository.ProductRepository
 import com.musudarbasbackend.repository.RoomProductRepository
 import com.musudarbasbackend.repository.UserRepository
@@ -118,5 +119,35 @@ class ProductService(
         )
 
         splitPrice(request.price, room.id!!)
+    }
+
+    @Transactional
+    fun updateRoomProduct(
+        roomProductId: UUID,
+        request: UpdateRoomProductRequest,
+    ) {
+        val roomProduct =
+            roomProductRepository.findByIdOrNull(roomProductId)
+                ?: throw NotFoundException("Room product $roomProductId not found")
+
+        if (roomProduct.room.id != currentUser.user.room?.id) {
+            throw NotFoundException("Room product $roomProductId not found")
+        }
+
+        if (request.amount != null) {
+            if (roomProduct.product.type != ProductType.QUANTITY) {
+                throw BadRequestException("Amount can only be updated for QUANTITY products")
+            }
+            if (request.amount < 0) throw BadRequestException("Amount must not be negative")
+            roomProduct.amount = request.amount
+        }
+        if (request.status != null) {
+            if (roomProduct.product.type != ProductType.STATUS) {
+                throw BadRequestException("Status can only be updated for STATUS products")
+            }
+            roomProduct.status = request.status
+        }
+
+        roomProductRepository.save(roomProduct)
     }
 }
