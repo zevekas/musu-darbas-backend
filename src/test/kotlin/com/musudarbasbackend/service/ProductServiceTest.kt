@@ -13,6 +13,7 @@ import com.musudarbasbackend.model.ProductStatus
 import com.musudarbasbackend.model.ProductType
 import com.musudarbasbackend.repository.ProductRepository
 import com.musudarbasbackend.repository.RoomProductRepository
+import com.musudarbasbackend.repository.UserRepository
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -31,18 +32,34 @@ class ProductServiceTest {
     private val productRepository = mockk<ProductRepository>()
     private val roomProductRepository = mockk<RoomProductRepository>()
     private val currentUser = mockk<CurrentUser>()
-    private val service = ProductService(productRepository, roomProductRepository, currentUser)
+    private val userRepository = mockk<UserRepository>()
+    private val service = ProductService(productRepository, roomProductRepository, currentUser, userRepository)
 
+    private val roomId = UUID.randomUUID()
     private val room = mockk<Room>()
     private val savedProduct = slot<Product>()
     private val savedRoomProduct = slot<RoomProduct>()
 
     private fun userWithRoom(room: Room?) = User("clerk_1", email = "a@mail.com", balance = BigDecimal.ZERO, room = room)
 
+    private fun roommate() = User("clerk", email = "a@mail.com", balance = BigDecimal.ZERO, room = room, id = UUID.randomUUID())
+
+    private fun eggsRequest(price: String) =
+        CreateProductRequest(
+            name = "Kiausiniai",
+            type = ProductType.QUANTITY,
+            amount = 10,
+            price = BigDecimal(price),
+            addToRoom = true,
+        )
+
     @BeforeEach
     fun setUp() {
         every { productRepository.save(capture(savedProduct)) } answers { savedProduct.captured }
         every { roomProductRepository.save(capture(savedRoomProduct)) } answers { savedRoomProduct.captured }
+        every { room.id } returns roomId
+        every { userRepository.findAllByRoomId(roomId) } returns emptyList()
+        every { userRepository.saveAll(any<List<User>>()) } answers { firstArg() }
     }
 
     @Test
@@ -217,6 +234,49 @@ class ProductServiceTest {
 
         assertEquals("Status is required for STATUS products", ex.message)
         verify(exactly = 0) { roomProductRepository.save(any()) }
+    }
+
+    @Test
+    fun `createProduct splits price equally between roommates`() {
+        val buyer = roommate()
+        val petras = roommate()
+        val tomas = roommate()
+        every { currentUser.user } returns buyer
+        every { userRepository.findAllByRoomId(roomId) } returns listOf(buyer, petras, tomas)
+
+        service.createProduct(eggsRequest("3.00"))
+
+        assertEquals(0, BigDecimal("2.00").compareTo(buyer.balance))
+        assertEquals(0, BigDecimal("-1.00").compareTo(petras.balance))
+        assertEquals(0, BigDecimal("-1.00").compareTo(tomas.balance))
+        verify(exactly = 1) { userRepository.saveAll(listOf(buyer, petras, tomas)) }
+    }
+
+    @Test
+    fun `createProduct rounds each share to cents`() {
+        val buyer = roommate()
+        val petras = roommate()
+        val tomas = roommate()
+        every { currentUser.user } returns buyer
+        every { userRepository.findAllByRoomId(roomId) } returns listOf(buyer, petras, tomas)
+
+        service.createProduct(eggsRequest("10.00"))
+
+        assertEquals(0, BigDecimal("6.66").compareTo(buyer.balance))
+        assertEquals(0, BigDecimal("-3.33").compareTo(petras.balance))
+        assertEquals(0, BigDecimal("-3.33").compareTo(tomas.balance))
+    }
+
+    @Test
+    fun `createProduct does not change balance when buyer is alone in room`() {
+        val buyer = roommate()
+        every { currentUser.user } returns buyer
+        every { userRepository.findAllByRoomId(roomId) } returns listOf(buyer)
+
+        service.createProduct(eggsRequest("3.00"))
+
+        assertEquals(0, BigDecimal.ZERO.compareTo(buyer.balance))
+        verify(exactly = 0) { userRepository.saveAll(any<List<User>>()) }
     }
 
     @Test

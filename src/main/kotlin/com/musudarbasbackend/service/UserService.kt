@@ -2,6 +2,9 @@ package com.musudarbasbackend.service
 
 import com.musudarbasbackend.config.CurrentUser
 import com.musudarbasbackend.entity.User
+import com.musudarbasbackend.exception.BadRequestException
+import com.musudarbasbackend.model.AddBalanceRequest
+import com.musudarbasbackend.model.BalanceResponse
 import com.musudarbasbackend.model.UserDataRequest
 import com.musudarbasbackend.model.UserResponse
 import com.musudarbasbackend.repository.DormRepository
@@ -58,5 +61,20 @@ class UserService(
         if (oldRoomId != null && oldRoomId != room.id) {
             roomService.deleteRoomIfEmpty(oldRoomId)
         }
+    }
+
+    fun getBalance(): BalanceResponse = BalanceResponse(balance = currentUser.user.balance)
+
+    @Transactional
+    fun addBalance(request: AddBalanceRequest): BalanceResponse {
+        if (request.amount <= BigDecimal.ZERO) {
+            throw BadRequestException("Amount must be greater than zero")
+        }
+
+        val user = currentUser.user
+        user.balance = user.balance + request.amount
+        userRepository.save(user)
+
+        return BalanceResponse(balance = user.balance)
     }
 }
